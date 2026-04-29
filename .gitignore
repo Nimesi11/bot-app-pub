@@ -1,0 +1,66 @@
+# Environment and local secrets
+.env
+.env.*
+!.env*.example
+auth.json
+*.key
+*.pem
+*.p12
+*.pfx
+*.crt
+*.csr
+id_rsa*
+
+# Dependencies
+node_modules/
+vendor/
+
+# Frontend build and tool caches
+/frontend/public/build/
+/frontend/public/hot
+/frontend/.vite/
+/frontend/dist/
+/frontend/coverage/
+/public/build/
+/public/hot
+.vite/
+dist/
+coverage/
+
+# Laravel runtime files
+/storage/
+/bootstrap/cache/*.php
+!/bootstrap/cache/.gitignore
+storage/
+logs/
+*.log
+
+# Database dumps and local backups
+*.sql
+*.sql.gz
+*.sqlite
+*.sqlite3
+*.db
+*.dump
+backup*.sql
+backups/
+*.bak
+*.backup
+*.old
+*.orig
+
+# Docker/local overrides
+docker-compose.override.yml
+docker-compose.*.local.yml
+
+# OS and editor files
+.DS_Store
+._*
+.Spotlight-V100
+.Trashes
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.swo
+*.tmp

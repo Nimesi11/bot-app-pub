@@ -1,0 +1,210 @@
+version: '3.8'
+
+x-app-service: &app-service
+  image: ${APP_IMAGE}
+  env_file: .env
+  restart: always
+  stop_signal: SIGTERM
+  volumes:
+    - storage:/app/storage/app
+
+services:
+  php-fpm:
+    <<: *app-service
+    container_name: app
+    volumes:
+      - build_js:/app/public/build
+      - storage:/app/storage/app
+      - log_app:/app/storage/logs
+    depends_on:
+      mariadb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  nginx:
+    image: ${NGINX_IMAGE}
+    env_file: .env
+    container_name: nginx
+    restart: always
+    volumes:
+      - build_js:/app/public/build
+      - storage:/app/public/storage
+      - certificates:/etc/ssl
+      - /etc/letsencrypt:/etc/letsencrypt:ro
+    ports:
+      - "0.0.0.0:443:443"
+      - "0.0.0.0:80:80"
+    expose:
+      - 7261
+    depends_on:
+      - php-fpm
+    logging:
+      driver: "json-file"
+      options:
+        labels: "container_name,service_name"
+        labels-regex: "^.+"
+        max-size: "20m"
+        max-file: "3"
+
+  redis:
+    image: redis:7.0.9-alpine
+    restart: always
+    container_name: redis
+    command: "redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy volatile-ttl --protected-mode no --bind '0.0.0.0'"
+    environment:
+      REDIS_LOG_LEVEL: warn
+    volumes:
+      - redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "--raw", "incr", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  mariadb:
+    image: mariadb:10.11.2
+    container_name: mariadb
+    restart: always
+    ports:
+      - "3406:3306"
+    env_file: .env.database
+    volumes:
+      - mariadb:/var/lib/mysql
+    healthcheck:
+      test: >
+        mysql
+        --host='localhost'
+        --user='$${MYSQL_USER}'
+        --password='$${MYSQL_PASSWORD}'
+        --execute='USE $${MYSQL_DATABASE}'
+      interval: ${HEALTHCHECK_INTERVAL}
+      timeout: ${HEALTHCHECK_TIMEOUT}
+      retries: ${HEALTHCHECK_RETRIES}
+
+  queue:
+    <<: *app-service
+    command: "php artisan queue:work --sleep=3 --tries=3"
+    volumes:
+      - storage:/app/storage/app
+      - log_queue:/app/storage/logs
+    depends_on:
+      mariadb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  schedule_delay:
+    <<: *app-service
+    container_name: schedule_delay
+    command: "php artisan schedule:work"
+    environment:
+      SCHEDULE_MODE: DELAY
+    volumes:
+      - log_schedule_delay:/app/storage/logs
+      - storage:/app/storage/app
+    depends_on:
+      mariadb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  schedule_mailing:
+    <<: *app-service
+    container_name: schedule_mailing
+    command: "php artisan schedule:work"
+    environment:
+      SCHEDULE_MODE: MAILING
+    volumes:
+      - log_schedule_mailing:/app/storage/logs
+      - storage:/app/storage/app
+    depends_on:
+      mariadb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  schedule_observe:
+    <<: *app-service
+    container_name: schedule_observe
+    command: "php artisan schedule:work"
+    environment:
+      SCHEDULE_MODE: OBSERVE
+    volumes:
+      - log_schedule_observe:/app/storage/logs
+      - storage:/app/storage/app
+    depends_on:
+      mariadb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  consumer_webhook:
+    <<: *app-service
+    command: "php artisan app:run-webhook-consumer"
+    volumes:
+      - log_webhook:/app/storage/logs
+      - storage:/app/storage/app
+    depends_on:
+      mariadb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  consumer_bot:
+    <<: *app-service
+    container_name: consumer_bot
+    command: "php artisan app:observe-bot-consumers"
+    volumes:
+      - log_bot:/app/storage/logs
+      - storage:/app/storage/app
+    depends_on:
+      mariadb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  consumer_main1:
+    <<: *app-service
+    container_name: consumer_main1
+    command: "php artisan app:run-main-consumer"
+    volumes:
+      - log_main1:/app/storage/logs
+      - storage:/app/storage/app
+    depends_on:
+      mariadb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  rabbit:
+    image: rabbitmq:3.13-management-alpine
+    hostname: rabbitmq
+    container_name: rabbit
+    restart: always
+    env_file:
+      - .env
+    ports:
+      - "15672:15672"
+      - "5672:5672"
+    volumes:
+      - ./prod/rabbitmq.conf:/etc/rabbitmq/rabbitmq.conf:ro
+
+volumes:
+  storage:
+  mariadb:
+  redis:
+  log_queue:
+  log_app:
+  log_schedule_delay:
+  log_schedule_mailing:
+  log_schedule_observe:
+  log_webhook:
+  log_bot:
+  log_main1:
+  certificates:
+  build_js:
+
+networks:
+  default:
+    driver: bridge
