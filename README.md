@@ -117,7 +117,3 @@ docker compose restart php-fpm queue consumer_bot consumer_main1 consumer_webhoo
 - `3406` - MariaDB на host-машине.
 
 Закройте непубличные порты firewall-ом, если удаленный доступ к MariaDB или RabbitMQ не нужен.
-
-## Заметка владельцу
-
-Сначала нужно собрать приватный репозиторий, чтобы Docker-образы появились в GHCR. Если покупатели должны запускать приложение без GitHub-доступа, сделайте GHCR packages публичными или выдайте им read-only token.
